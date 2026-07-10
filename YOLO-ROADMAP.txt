@@ -1,0 +1,337 @@
+# AI Assistive Navigation for Blind Users — 4 Week Build Roadmap
+**Goal:** A working, demo-able, GitHub-worthy repo. Build first, understand only what you need to build.
+
+Every day answers: Why am I doing this? What files do I make? What libraries? How does it help the final project?
+
+---
+
+# WEEK 1 – Build the Foundation
+*Goal of the week: webcam feed → YOLO detects objects → prints/logs what's dangerous.*
+
+### Day 1 — Environment + Repo Setup
+- **Goal:** A repo that runs, on your machine, today.
+- **Learn:** Nothing new — just installing tools. Skip theory entirely.
+- **Code:**
+  - `git init`, create GitHub repo, clone locally
+  - Python virtual env: `python -m venv venv`
+  - `pip install ultralytics opencv-python pyttsx3`
+- **Files:** `requirements.txt`, `.gitignore`, empty `src/`, `models/`, `configs/`, `docs/`, `tests/`, `assets/`
+- **Why:** A messy setup on day 20 kills momentum. Do it once, correctly, now.
+- **Output:** `git status` clean, venv activates, `import ultralytics` works with no errors.
+- **Time:** 1–1.5 hrs
+
+### Day 2 — Webcam Feed Working
+- **Learn:** Just enough OpenCV to open a camera and show frames — nothing about image processing theory.
+- **Code:** `src/camera.py` — a `Camera` class that opens webcam, yields frames in a loop, quits on `q`.
+- **Libraries:** `opencv-python` (`cv2.VideoCapture`)
+- **Why:** Everything else — detection, distance, voice — sits on top of this loop. It's your project's heartbeat.
+- **Output:** A window showing your live webcam feed.
+- **Time:** 1 hr
+
+### Day 3 — Run YOLO on the Webcam (Off-the-shelf)
+- **Learn:** How to call a pretrained YOLO model. You do NOT need to know how YOLO's architecture works internally — Ultralytics handles that.
+- **Code:** `src/detector.py` — loads `yolov8n.pt` (nano, fast), runs `model(frame)` per frame, draws boxes.
+- **Libraries:** `ultralytics`
+- **Why:** This is the core "AI" of your project — object detection. Ultralytics gives you a production-grade detector in 3 lines of code.
+- **Output:** Live webcam with bounding boxes + labels on detected objects (person, chair, car, etc.)
+- **Time:** 1.5 hrs
+
+### Day 4 — Filter to a "Danger Object List"
+- **Learn:** Nothing new technically — this is just Python logic (dictionaries/lists).
+- **Code:** `configs/danger_objects.yaml` — list of COCO classes relevant to navigation (person, car, bicycle, dog, chair, stairs-proxy objects, etc.) with priority levels.
+- **Why:** YOLO detects 80 generic classes by default (COCO). A blind user doesn't need to hear "tv" or "toaster" — only what's relevant to walking safely. This filtering is what makes your project *assistive*, not just "YOLO demo #4000".
+- **Output:** Detector only reports objects from your curated list.
+- **Time:** 1 hr
+
+### Day 5 — FPS Check + Performance Baseline
+- **Learn:** How to measure FPS (just a timer around your loop) — not GPU/CPU optimization theory.
+- **Code:** Add FPS counter to `camera.py` loop, log to console.
+- **Why:** You need a number to prove "real-time" in your README. Recruiters/reviewers will ask "does it actually run live?" — you need evidence, not a claim.
+- **Output:** Console/overlay showing FPS >15-20 on CPU with yolov8n.
+- **Time:** 45 min
+
+### Day 6 — Project Structure Cleanup + First Commit
+- **Learn:** Nothing new — organizing what you built.
+- **Code:** Move logic into clean modules (`camera.py`, `detector.py`, `config.py`), add a `main.py` entry point.
+- **Why:** GitHub reviewers judge structure in the first 10 seconds. A messy single-file script looks like a tutorial follow-along, not a project.
+- **Output:** `python main.py` runs the whole pipeline end-to-end.
+- **Time:** 1.5 hrs
+
+### Day 7 — Buffer / Catch-up Day
+- Fix bugs, write first `README.md` draft (just install + run instructions), first real git commit + push.
+- **Time:** 1–2 hrs
+
+**Week 1 Milestone:** Webcam → YOLO detection → filtered danger-object list, running live at readable FPS, in a clean repo on GitHub.
+
+---
+
+# WEEK 2 – Make it Smart
+*Goal of the week: know not just WHAT is detected, but HOW CLOSE and WHERE it is.*
+
+### Day 8 — Distance Estimation (Simple, Not Deep-Learning Depth)
+- **Learn:** One formula: distance ≈ (real object width × focal length) / pixel width. This is classical geometry, not ML.
+- **Code:** `src/distance.py` — estimate distance using bounding box size vs. known average object sizes.
+- **Why:** "A car is detected" is useless to a blind user. "A car is 2 meters away" is actionable. This is the single feature that turns your project from a toy detector into a safety tool.
+- **Output:** Each detection now has an estimated distance in meters printed alongside its label.
+- **Skip:** Do NOT integrate a monocular depth model (like Depth Anything) unless Week 4 goes fast — it adds huge complexity for marginal real-world benefit at this stage. Bounding-box-based distance is good enough for an MVP and is far easier to defend in an interview.
+- **Time:** 2 hrs
+
+### Day 9 — Left / Center / Right Localization
+- **Learn:** Nothing new — just splitting frame width into 3 zones and checking which zone the box center falls in.
+- **Code:** Add to `distance.py` or new `src/localization.py` — returns "left"/"center"/"right" per detection.
+- **Why:** Distance alone doesn't tell direction. "Car approaching from your left" needs this. It's simple math with huge usefulness — high ROI feature.
+- **Output:** Every detection has `(label, distance, direction)`.
+- **Time:** 1 hr
+
+### Day 10 — Danger Scoring Logic
+- **Learn:** Nothing new — pure Python logic combining variables you already have.
+- **Code:** `src/danger_score.py` — score = f(distance, object priority, direction). Closer + higher priority + directly ahead = higher danger score.
+- **Why:** You need ONE number to decide "should I alert the user right now?" This is the decision-making brain of the assistant, and it's the part that shows *engineering judgment*, not just library usage — great for interviews.
+- **Output:** Each frame outputs a ranked list of danger scores.
+- **Time:** 1.5 hrs
+
+### Day 11 — Simple Object Tracking / ID Persistence
+- **Learn:** Just enough to know YOLO+ByteTrack gives each object a consistent ID across frames — you don't need to learn how tracking algorithms work internally.
+- **Code:** Switch `model()` call to `model.track()` (Ultralytics has ByteTrack built in — zero extra install).
+- **Why:** Without tracking, the same person gets a "new" alert every single frame — extremely annoying and unrealistic. Tracking lets you say things once, then update, not repeat.
+- **Output:** Each object keeps the same ID as it moves across frames.
+- **Time:** 1.5 hrs
+
+### Day 12 — Modularize + Unit Tests (Lightweight)
+- **Learn:** Just `pytest` basics — how to write one test function.
+- **Code:** `tests/test_danger_score.py`, `tests/test_distance.py` — a few basic sanity checks (not exhaustive coverage).
+- **Why:** Even 3-4 tests signal to recruiters "this person writes testable code," which matters far more than test coverage percentage.
+- **Output:** `pytest` runs green.
+- **Time:** 1.5 hrs
+
+### Day 13 — Logging + Performance Metrics
+- **Code:** `src/logger.py` — logs detections, FPS, and danger events to a `.log` file or CSV.
+- **Why:** Lets you show graphs/numbers in your README later ("avg FPS: 22, avg detection latency: 45ms") — turns claims into evidence.
+- **Time:** 1 hr
+
+### Day 14 — Buffer / Integration Day
+- Combine everything into one clean pipeline, commit, push, update README with new features.
+- **Time:** 1.5–2 hrs
+
+**Week 2 Milestone:** System detects objects, estimates distance + direction, scores danger, tracks IDs persistently, and logs performance — all in real time.
+
+---
+
+# WEEK 3 – Make it Useful
+*Goal of the week: the system actually SPEAKS to the user, like a real assistant.*
+
+### Day 15 — Text-to-Speech Integration
+- **Learn:** Just the `pyttsx3` API (offline TTS, no internet needed — important for a real-world assistive device).
+- **Code:** `src/speech.py` — takes a danger event, converts to a sentence, speaks it.
+- **Why:** This is the actual OUTPUT the blind user receives. Everything before this was internal computation — this is where the project becomes real.
+- **Output:** System says "Person ahead" out loud when detected.
+- **Time:** 1.5 hrs
+
+### Day 16 — Natural Language Guidance Generation
+- **Code:** Template-based sentence generation: `"{object} approaching from your {direction}, {distance} meters away"`. Add variation so it doesn't sound robotic/repetitive.
+- **Why:** Raw data ("car, 2m, left") is not accessible speech. Turning it into natural guidance is the actual "assistive" part of assistive tech — and it's a great thing to demo in a video.
+- **Time:** 1.5 hrs
+
+### Day 17 — Cooldown / Alert Throttling Logic
+- **Learn:** Nothing new — timers and conditionals.
+- **Code:** In `speech.py`, add per-object-ID cooldown (e.g., don't re-announce the same tracked object more than once every 3 seconds unless danger score spikes).
+- **Why:** Without this, the system spam-talks constantly and becomes unusable — a real blind user would abandon it in 10 seconds. This throttling logic is a core UX decision, and interviewers love hearing you identified and solved this.
+- **Time:** 1.5 hrs
+
+### Day 18 — Emergency Alert for Close-Range Danger
+- **Code:** If distance < 1m and danger score is high, override cooldown and immediately trigger a distinct urgent sound/beep + spoken alert.
+- **Why:** This is a genuine safety feature, not just a nice-to-have — it shows you thought about worst-case scenarios, which is exactly what safety-critical systems require.
+- **Time:** 1 hr
+
+### Day 19 — End-to-End Real World Test
+- Walk around your room/hallway with the laptop/webcam running the full pipeline live.
+- **Why:** Catches bugs that only show up with real motion, real lighting, real clutter — things a coding session never reveals.
+- **Time:** 1–1.5 hrs (test + fix)
+
+### Day 20 — Record Intermediate Demo Video
+- **Why:** A short (1–2 min) screen+audio recording proves the project works, and gives you a checkpoint before final polish — also useful as a backup if final week runs out of time.
+- **Output:** `assets/demo_week3.mp4`
+- **Time:** 1 hr
+
+### Day 21 — Buffer + Documentation Update
+- Update README with instructions for the speech features, commit, push.
+- **Time:** 1.5 hrs
+
+**Week 3 Milestone:** The system talks — with natural, throttled, priority-aware guidance, plus emergency alerts for close threats. This is your functional MVP.
+
+---
+
+# WEEK 4 – Make it GitHub-Worthy
+*Goal of the week: polish, document, and present — this is what recruiters actually see.*
+
+### Day 22 — FPS Optimization
+- **Code:** Frame-skipping (process every 2nd/3rd frame, reuse tracking between), confirm yolov8n is used (not larger variants).
+- **Why:** A laggy demo video looks bad. A smooth one looks professional. This is cheap to do and high impact.
+- **Time:** 1.5 hrs
+
+### Day 23 — Test in Multiple Conditions
+- Indoors, outdoors, low light — note what breaks, add graceful fallback (e.g., "low confidence" warning instead of crashing).
+- **Why:** Shows robustness thinking, not just "works on my machine."
+- **Time:** 1.5 hrs
+
+### Day 24 — Config File + Refactor
+- **Code:** `configs/config.yaml` — camera index, confidence threshold, cooldown time, danger distance thresholds — all adjustable without touching code.
+- **Why:** Hardcoded values everywhere is a beginner red flag. A config file is a 30-minute change that makes your code look senior-level.
+- **Time:** 1.5 hrs
+
+### Day 25 — Architecture Diagram
+- Create a simple flow diagram: Camera → YOLO Detector → Distance/Direction → Danger Scoring → TTS Output.
+- **Why:** Recruiters skim. A single diagram communicates your whole system in 5 seconds — most repos don't have one, so it makes yours stand out immediately.
+- **Time:** 1 hr
+
+### Day 26 — Write the Complete README
+- **Sections:** Problem statement, architecture diagram, features, install steps, usage, demo video/GIF, results/metrics (FPS, latency), limitations, future work.
+- **Why:** This is the single most-read file in your repo. A great README can matter more than the code itself for a first impression.
+- **Time:** 2 hrs
+
+### Day 27 — Screenshots, GIFs, Final Demo Video
+- Record a clean 2–3 min final demo: walk-through of features + narration of what's happening technically.
+- **Why:** Most reviewers (recruiters, professors) will watch a video before reading code. This is your highest-leverage asset.
+- **Time:** 1.5–2 hrs
+
+### Day 28 — Final Cleanup, Tag v1.0, Final Checklist
+- Remove dead code, confirm `requirements.txt` is accurate, confirm fresh clone + install + run works from scratch, tag release `v1.0`.
+- **Time:** 1.5 hrs
+
+**Week 4 Milestone:** A polished, documented, demo-ready repository someone could clone and run in under 5 minutes — with evidence (video, metrics, diagram) that it actually works.
+
+---
+
+# Suggested Project Structure
+
+```
+assistive-navigation/
+├── src/
+│   ├── camera.py
+│   ├── detector.py
+│   ├── distance.py
+│   ├── localization.py
+│   ├── danger_score.py
+│   ├── speech.py
+│   ├── logger.py
+│   └── main.py
+├── models/
+│   └── yolov8n.pt
+├── configs/
+│   ├── danger_objects.yaml
+│   └── config.yaml
+├── docs/
+│   ├── architecture.png
+│   └── setup.md
+├── tests/
+│   ├── test_distance.py
+│   └── test_danger_score.py
+├── assets/
+│   ├── demo_week3.mp4
+│   └── demo_final.mp4
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
+
+---
+
+# GitHub Commit Plan (one commit per milestone, not per line of code)
+1. `init: project structure + environment setup`
+2. `feat: webcam capture pipeline`
+3. `feat: YOLOv8 object detection integration`
+4. `feat: curated danger-object filtering`
+5. `perf: FPS benchmarking`
+6. `refactor: modularize detection pipeline`
+7. `feat: distance estimation from bounding boxes`
+8. `feat: left/center/right localization`
+9. `feat: danger scoring system`
+10. `feat: object tracking with ByteTrack`
+11. `test: unit tests for scoring and distance`
+12. `feat: logging and performance metrics`
+13. `feat: text-to-speech integration`
+14. `feat: natural language guidance generation`
+15. `feat: alert cooldown/throttling logic`
+16. `feat: emergency close-range alert system`
+17. `docs: intermediate demo video + README update`
+18. `perf: frame-skipping optimization`
+19. `fix: robustness across lighting/environment conditions`
+20. `feat: external config file`
+21. `docs: architecture diagram`
+22. `docs: complete README with metrics and demo`
+23. `release: v1.0 final`
+
+---
+
+# Features to Implement — In Order (MVP first)
+
+**MVP (must-have, weeks 1–3):**
+1. Webcam capture
+2. YOLO object detection
+3. Danger-object filtering
+4. Distance estimation
+5. Left/center/right localization
+6. Danger scoring
+7. Object tracking (ID persistence)
+8. Text-to-speech output
+9. Natural language guidance
+10. Alert cooldown/throttling
+11. Emergency close-range alert
+
+**Optional / Stretch (only if time remains):**
+- Monocular depth model (e.g., Depth Anything) instead of bbox-based distance
+- Directional audio (stereo panning based on left/right) instead of spoken direction
+- Mobile app / Raspberry Pi deployment
+- Multi-language TTS support
+- Web dashboard showing live detections
+
+---
+
+# Common Mistakes Beginners Make (avoid these)
+- Trying to learn full deep learning theory before touching code — wastes weeks for zero project benefit.
+- Using YOLO's full 80-class output unfiltered — creates noisy, useless alerts.
+- No cooldown logic — the assistant becomes unusable spam within seconds.
+- Skipping tracking — same object gets announced every frame as if new.
+- One giant `main.py` with everything in it — looks like a tutorial, not a project.
+- No README, or a README with just "clone and run" — doesn't explain the *why*.
+- No demo video — reviewers won't clone and run your code; they'll just skip it.
+- Hardcoded values (thresholds, camera index) — makes the code look unfinished.
+- Claiming "real-time" with no FPS numbers to back it up.
+
+---
+
+# What Recruiters Actually Care About
+- **A working demo video** — this alone gets more attention than perfect code.
+- **A clear README** that explains the problem, not just the tech stack.
+- **Evidence of engineering decisions** (why bbox-distance over depth model, why cooldown logic exists) — shows judgment, not just tutorial-following.
+- **Clean commit history** — tells a story of how the project was built.
+- **Real-world testing** — proof it works outside a perfect coding environment.
+- **Scoped, working MVP** over an ambitious, half-broken feature list.
+
+---
+
+# Daily Milestones (quick reference)
+| Day | Milestone |
+|---|---|
+| 1-7 | Live detection with filtered danger objects |
+| 8-14 | Distance, direction, danger scoring, tracking |
+| 15-21 | Full voice guidance with throttling + emergency alerts (MVP complete) |
+| 22-28 | Optimized, documented, demo-ready v1.0 |
+
+---
+
+# Final Checklist Before Uploading to GitHub
+- [ ] Fresh clone + `pip install -r requirements.txt` + run works with no errors
+- [ ] `.gitignore` excludes venv, `__pycache__`, large model weights if needed
+- [ ] README has: problem statement, architecture diagram, install steps, usage, demo video, metrics, limitations, future work
+- [ ] At least one demo video/GIF in `assets/`
+- [ ] Config values are not hardcoded — pulled from `configs/config.yaml`
+- [ ] At least 3-5 unit tests, all passing
+- [ ] No dead/commented-out code blocks left in
+- [ ] Commit history reads as a logical build progression
+- [ ] Repository tagged as `v1.0`
+- [ ] License file added (MIT is standard for portfolio projects)
+
+---
+
+**Bottom line:** by day 21 you have a working MVP. Days 22–28 are pure polish — the difference between "a project that works" and "a project that gets you an interview."

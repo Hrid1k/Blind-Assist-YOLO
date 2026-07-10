@@ -1,0 +1,16 @@
+danger_objects:
+  person: high
+  bicycle: high
+  motorcycle: high
+  car: high
+  bus: high
+  truck: high
+
+  dog: medium
+  chair: medium
+  bench: medium
+  fire hydrant: medium
+
+  stop sign: low
+  traffic light: low
+  potted plant: low
